@@ -38,8 +38,8 @@ final class FramedChestRenderer implements BlockEntityRenderer<FramedChestBlockE
         event.register(LATCH);
     }
 
-    static boolean isLid(ResourceLocation id) {
-        return LIDS.contains(id);
+    static List<ResourceLocation> lidModels() {
+        return LIDS;
     }
 
     @Override

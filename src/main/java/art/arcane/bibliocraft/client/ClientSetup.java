@@ -25,10 +25,12 @@ import art.arcane.bibliocraft.registry.ModParticles;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.gui.screens.MenuScreens;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.block.BlockModelShaper;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.client.renderer.entity.NoopRenderer;
 import net.minecraft.client.renderer.item.ItemProperties;
+import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.client.resources.model.ModelResourceLocation;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -43,7 +45,10 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
 
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
+import java.util.function.BiFunction;
 
 @Mod.EventBusSubscriber(modid = BiblioCraft.MODID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
 public final class ClientSetup {
@@ -185,29 +190,45 @@ public final class ClientSetup {
 
     @SubscribeEvent
     public static void wrapFurnitureModels(ModelEvent.ModifyBakingResult event) {
-        var furniture = Set.of(ModBlocks.SHELF.getId().getPath(), ModBlocks.FURNITURE_PANELER.getId().getPath(),
-                ModBlocks.BOOKCASE.getId().getPath(), ModBlocks.BOOKCASE_CREATIVE.getId().getPath(),
-                ModBlocks.TOOL_RACK.getId().getPath(), ModBlocks.POTION_SHELF.getId().getPath(),
-                ModBlocks.CASE.getId().getPath(), ModBlocks.DESK.getId().getPath(), ModBlocks.ARMOR_STAND.getId().getPath(),
-                ModBlocks.TABLE.getId().getPath(), ModBlocks.LABEL.getId().getPath(), ModBlocks.FANCY_SIGN.getId().getPath(),
-                ModBlocks.CLOCK.getId().getPath(), ModBlocks.FRAMED_CHEST.getId().getPath(),
-                ModBlocks.FANCY_WORKBENCH.getId().getPath());
+        var furniture = List.of(ModBlocks.SHELF, ModBlocks.FURNITURE_PANELER, ModBlocks.BOOKCASE,
+                ModBlocks.BOOKCASE_CREATIVE, ModBlocks.TOOL_RACK, ModBlocks.POTION_SHELF,
+                ModBlocks.CASE, ModBlocks.DESK, ModBlocks.ARMOR_STAND, ModBlocks.TABLE, ModBlocks.LABEL,
+                ModBlocks.FANCY_SIGN, ModBlocks.CLOCK, ModBlocks.FRAMED_CHEST, ModBlocks.FANCY_WORKBENCH);
+        var furniturePaths = new LinkedHashSet<String>();
+        var targets = new LinkedHashSet<ModelResourceLocation>();
+        for (var block : furniture) {
+            furniturePaths.add(block.getId().getPath());
+            targets.add(new ModelResourceLocation(block.getId(), "inventory"));
+            for (var state : block.get().getStateDefinition().getPossibleStates()) {
+                targets.add(BlockModelShaper.stateToModelLocation(state));
+            }
+        }
+        for (var block : List.of(ModBlocks.MAP_FRAME, ModBlocks.PAINTING_FRAME_BORDERLESS, ModBlocks.PAINTING_FRAME_FANCY,
+                ModBlocks.PAINTING_FRAME_FLAT, ModBlocks.PAINTING_FRAME_MIDDLE, ModBlocks.PAINTING_FRAME_SIMPLE,
+                ModBlocks.SEAT, ModBlocks.CLIPBOARD, ModBlocks.COOKIE_JAR, ModBlocks.TYPESETTING_TABLE,
+                ModBlocks.PRINTING_PRESS, ModBlocks.PAINTING_PRESS)) {
+            if (block == ModBlocks.MAP_FRAME || block == ModBlocks.SEAT || block.getId().getPath().startsWith("painting_frame_")) {
+                targets.add(new ModelResourceLocation(block.getId(), "inventory"));
+            }
+            for (var state : block.get().getStateDefinition().getPossibleStates()) {
+                targets.add(BlockModelShaper.stateToModelLocation(state));
+            }
+        }
         var bookcases = Set.of(ModBlocks.BOOKCASE.getId().getPath(), ModBlocks.BOOKCASE_CREATIVE.getId().getPath());
-        var seatbacks = Set.of(ModItems.SEAT_BACK_1.getId().getPath(), ModItems.SEAT_BACK_2.getId().getPath(),
-                ModItems.SEAT_BACK_3.getId().getPath(), ModItems.SEAT_BACK_4.getId().getPath(), ModItems.SEAT_BACK_5.getId().getPath());
+        var seatbacks = new LinkedHashSet<String>();
+        for (var item : List.of(ModItems.SEAT_BACK_1, ModItems.SEAT_BACK_2, ModItems.SEAT_BACK_3,
+                ModItems.SEAT_BACK_4, ModItems.SEAT_BACK_5)) {
+            seatbacks.add(item.getId().getPath());
+            targets.add(new ModelResourceLocation(item.getId(), "inventory"));
+        }
+        targets.add(new ModelResourceLocation(ModItems.PAINTING_CANVAS.getId(), "inventory"));
         var books = ResourceLocation.fromNamespaceAndPath(BiblioCraft.MODID, "block/bookcase_books");
         var cookies = ResourceLocation.withDefaultNamespace("item/cookie");
         var deskBooks = ResourceLocation.fromNamespaceAndPath(BiblioCraft.MODID, "block/desk_books");
         var deskCarpet = ResourceLocation.withDefaultNamespace("block/white_wool");
         var typesetting = ResourceLocation.fromNamespaceAndPath(BiblioCraft.MODID, "block/typesettingtable");
-        event.getModels().replaceAll((id, model) -> {
-            if (id.equals(ClockRenderer.GRANDFATHER_CASE) || FramedChestRenderer.isLid(id)) {
-                return new FurnitureMaterialModel(model);
-            }
-            if (!(id instanceof ModelResourceLocation location) || !id.getNamespace().equals(BiblioCraft.MODID)) {
-                return model;
-            }
-            String path = id.getPath();
+        BiFunction<ModelResourceLocation, BakedModel, BakedModel> wrap = (location, model) -> {
+            String path = location.getPath();
             if (path.equals(ModBlocks.MAP_FRAME.getId().getPath())) {
                 return "inventory".equals(location.getVariant()) ? new FurnitureMaterialModel(model)
                         : new MapFrameModel(model);
@@ -240,7 +261,7 @@ public final class ClientSetup {
             if (seatbacks.contains(path) && "inventory".equals(location.getVariant())) {
                 return new FurnitureMaterialModel(model, true);
             }
-            if (furniture.contains(path)) {
+            if (furniturePaths.contains(path)) {
                 model = new FurnitureMaterialModel(model);
             }
             if ("inventory".equals(location.getVariant())) {
@@ -268,6 +289,19 @@ public final class ClientSetup {
                 return new SlotVisibilityModel(model, null, PaintingPressBlockEntity.VISIBLE_PARTS);
             }
             return model;
-        });
+        };
+        var models = event.getModels();
+        for (var id : targets) {
+            var model = models.get(id);
+            if (model != null) models.put(id, wrap.apply(id, model));
+        }
+        for (var id : FramedChestRenderer.lidModels()) {
+            var model = models.get(id);
+            if (model != null) models.put(id, new FurnitureMaterialModel(model));
+        }
+        var grandfatherCase = models.get(ClockRenderer.GRANDFATHER_CASE);
+        if (grandfatherCase != null) {
+            models.put(ClockRenderer.GRANDFATHER_CASE, new FurnitureMaterialModel(grandfatherCase));
+        }
     }
 }
